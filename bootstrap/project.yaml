@@ -1,0 +1,20 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: medistock
+  namespace: argocd
+spec:
+  description: MediStock production GitOps project
+
+  sourceRepos:
+    - https://github.com/Remmaabde/medistock-gitops
+
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: medistock
+
+  clusterResourceWhitelist: []
+
+  namespaceResourceWhitelist:
+    - group: "*"
+      kind: "*"
