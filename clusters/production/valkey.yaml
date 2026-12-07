@@ -1,33 +1,16 @@
 # -----------------------------------------------------------------------------
-# Valkey 8 — Redis-compatible cache layer (future session/cache/queue use)
+# valkey — ClusterIP Service pointing at your EXISTING Docker Valkey
 # -----------------------------------------------------------------------------
-# No service consumes Valkey yet in the codebase; it is provisioned now so the
-# platform is complete and future caching work has a hardened, passworded
-# endpoint waiting at valkey.medistock.svc.cluster.local:6379.
+# Valkey already runs in Docker on the host (infra/docker-compose.yml,
+# image valkey/valkey:8.1-alpine, port 6379 published). Same external pattern
+# as postgres-external and rabbitmq — no StatefulSet, no PVC, nothing Pending.
 #
-# Persistence: appendonly (AOF) on a PVC. Password from Secret
-# `medistock-valkey-secret` (created OUTSIDE Git — see ../../secrets/).
-# Storage: `local-path` (RKE2 built-in) — NOT Longhorn until it is cleaned.
-apiVersion: v1
-kind: Service
-metadata:
-  name: valkey-headless
-  namespace: medistock
-  labels:
-    app.kubernetes.io/name: valkey
-    app.kubernetes.io/component: cache
-    app.kubernetes.io/part-of: medistock
-  annotations:
-    argocd.argoproj.io/sync-wave: "-2"
-spec:
-  clusterIP: None
-  selector:
-    app.kubernetes.io/name: valkey
-  ports:
-    - name: valkey
-      port: 6379
-      protocol: TCP
----
+# The Service name stays `valkey`, so the DNS name
+# valkey.medistock.svc.cluster.local:6379 keeps working unchanged.
+#
+# ⚠ The VALKEY_PASSWORD in secrets.yaml (medistock-valkey-secret) must match
+#   the --requirepass value the Docker container was STARTED with. The default
+#   (valkey_dev_password) matches the repo's .env.example.
 apiVersion: v1
 kind: Service
 metadata:
@@ -41,98 +24,9 @@ metadata:
     argocd.argoproj.io/sync-wave: "-2"
 spec:
   type: ClusterIP
-  selector:
-    app.kubernetes.io/name: valkey
+  # No selector on purpose — Valkey lives outside Kubernetes (Docker).
   ports:
     - name: valkey
-      port: 6379
-      targetPort: valkey
       protocol: TCP
----
-apiVersion: apps/v1
-kind: StatefulSet
-metadata:
-  name: valkey
-  namespace: medistock
-  labels:
-    app.kubernetes.io/name: valkey
-    app.kubernetes.io/component: cache
-    app.kubernetes.io/part-of: medistock
-  annotations:
-    argocd.argoproj.io/sync-wave: "-2"
-spec:
-  serviceName: valkey-headless
-  replicas: 1
-  selector:
-    matchLabels:
-      app.kubernetes.io/name: valkey
-  template:
-    metadata:
-      labels:
-        app.kubernetes.io/name: valkey
-        app.kubernetes.io/component: cache
-        app.kubernetes.io/part-of: medistock
-    spec:
-      securityContext:
-        fsGroup: 999 # valkey user inside the official image
-        seccompProfile:
-          type: RuntimeDefault
-      containers:
-        - name: valkey
-          image: valkey/valkey:8.1-alpine
-          imagePullPolicy: IfNotPresent
-          command:
-            - valkey-server
-            - --appendonly
-            - "yes"
-            - --requirepass
-            - $(VALKEY_PASSWORD) # expanded from the Secret by Kubernetes
-          ports:
-            - name: valkey
-              containerPort: 6379
-          env:
-            - name: VALKEY_PASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: medistock-valkey-secret
-                  key: VALKEY_PASSWORD
-          resources:
-            requests:
-              cpu: 100m
-              memory: 128Mi
-            limits:
-              cpu: 500m
-              memory: 512Mi
-          securityContext:
-            allowPrivilegeEscalation: false
-            capabilities:
-              drop: ["ALL"]
-          startupProbe:
-            exec:
-              # VALKEYCLI_AUTH keeps the password off the process command line
-              command: ["sh", "-c", "VALKEYCLI_AUTH=$VALKEY_PASSWORD valkey-cli ping"]
-            failureThreshold: 30
-            periodSeconds: 2
-          readinessProbe:
-            exec:
-              command: ["sh", "-c", "VALKEYCLI_AUTH=$VALKEY_PASSWORD valkey-cli ping"]
-            periodSeconds: 10
-            timeoutSeconds: 3
-          livenessProbe:
-            exec:
-              command: ["sh", "-c", "VALKEYCLI_AUTH=$VALKEY_PASSWORD valkey-cli ping"]
-            periodSeconds: 20
-            timeoutSeconds: 3
-            failureThreshold: 5
-          volumeMounts:
-            - name: data
-              mountPath: /data
-  volumeClaimTemplates:
-    - metadata:
-        name: data
-      spec:
-        accessModes: ["ReadWriteOnce"]
-        storageClassName: local-path # RKE2 built-in; NOT longhorn (see header)
-        resources:
-          requests:
-            storage: 2Gi
+      port: 6379
+      targetPort: 6379

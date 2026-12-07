@@ -1,0 +1,27 @@
+# -----------------------------------------------------------------------------
+# valkey-endpoints — manual Endpoints for the selector-less Service above
+# -----------------------------------------------------------------------------
+# Applied OUT-OF-BAND (deploy.sh / kubectl) — Argo excludes kind Endpoints.
+#
+#   ip:   the host running the Docker Valkey container
+#   ports: 6379 (as published by docker-compose)
+#
+# Check the host publishes it on 0.0.0.0 (not 127.0.0.1!):
+#   docker ps | grep valkey
+#   # want:  0.0.0.0:6379->6379/tcp
+apiVersion: v1
+kind: Endpoints
+metadata:
+  name: valkey
+  namespace: medistock
+  labels:
+    app.kubernetes.io/name: valkey
+    app.kubernetes.io/component: cache
+    app.kubernetes.io/part-of: medistock
+subsets:
+  - addresses:
+      - ip: 172.31.38.210 # host running the Docker Valkey
+    ports:
+      - name: valkey
+        port: 6379
+        protocol: TCP

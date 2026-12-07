@@ -1,0 +1,31 @@
+# -----------------------------------------------------------------------------
+# rabbitmq-endpoints — manual Endpoints for the selector-less Service above
+# -----------------------------------------------------------------------------
+# Applied OUT-OF-BAND (deploy.sh / kubectl) because your Argo CD settings
+# exclude the Endpoints kind (same as postgres-external-endpoints.yaml).
+#
+#   ip:   the host running the Docker RabbitMQ container
+#   ports: AMQP 5672 + management UI 15672 (as published by docker-compose)
+#
+# Check the host publishes these on 0.0.0.0 (not 127.0.0.1!):
+#   docker ps | grep rabbitmq
+#   # want:  0.0.0.0:5672->5672/tcp, 0.0.0.0:15672->15672/tcp
+apiVersion: v1
+kind: Endpoints
+metadata:
+  name: rabbitmq
+  namespace: medistock
+  labels:
+    app.kubernetes.io/name: rabbitmq
+    app.kubernetes.io/component: message-broker
+    app.kubernetes.io/part-of: medistock
+subsets:
+  - addresses:
+      - ip: 172.31.38.210 # host running the Docker RabbitMQ
+    ports:
+      - name: amqp
+        port: 5672
+        protocol: TCP
+      - name: management
+        port: 15672
+        protocol: TCP
