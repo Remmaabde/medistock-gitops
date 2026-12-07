@@ -1,0 +1,46 @@
+# -----------------------------------------------------------------------------
+# Ingress — public entry point (RKE2 ships Traefik as the default controller)
+# -----------------------------------------------------------------------------
+# Everything is exposed through the nginx gateway (one routing table, rate
+# limiting, security headers). The Ingress just forwards * -> gateway:80.
+#
+#   Browser -> Traefik (RKE2) -> gateway (nginx) -> services / web
+#
+# host: "" matches ANY host/IP — so http://172.31.38.210 works today, and a
+# real domain will work later without touching this file (add TLS below).
+#
+# >>> If you installed ingress-nginx instead of Traefik, change
+#     ingressClassName to "nginx".
+#
+# TLS: once you have a domain + cert-manager (or a manual TLS secret), add:
+#
+#   spec:
+#     tls:
+#       - hosts: ["app.medistock.et"]
+#         secretName: medistock-tls
+#
+# and set host: "app.medistock.et" in the rule below, then update
+# WEB_APP_URL / PUBLIC_GATEWAY_URL / CORS_ORIGIN in app-config.yaml.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: medistock
+  namespace: medistock
+  labels:
+    app.kubernetes.io/name: medistock-ingress
+    app.kubernetes.io/component: gateway
+    app.kubernetes.io/part-of: medistock
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  ingressClassName: traefik # RKE2 default; use "nginx" for ingress-nginx
+  rules:
+    - http: # host omitted => matches any host (raw IP or domain)
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: gateway
+                port:
+                  name: http

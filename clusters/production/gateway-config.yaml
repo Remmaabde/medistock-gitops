@@ -1,0 +1,150 @@
+# -----------------------------------------------------------------------------
+# gateway-config — nginx gateway routing map
+# -----------------------------------------------------------------------------
+# This is the single routing table for the whole platform. It is based on
+# infra/nginx/nginx.docker.conf from the source repo, with two upgrades:
+#   1. a `map` block + $connection_upgrade so WebSocket/SSE upgrades work
+#      correctly (the old config force-upgraded every request)
+#   2. header hygiene (X-Forwarded-Proto preserved, body size limit kept)
+#
+# Routing map (mirrors the microservice API surface):
+#   /api/v1/auth          -> identity-service:3001
+#   /api/v1/tenants       -> tenant-service:3002
+#   /api/v1/catalog       -> catalog-service:3003
+#   /api/v1/inventory     -> inventory-service:3004
+#   /api/v1/procurement   -> procurement-service:3005
+#   /api/v1/sales         -> sales-service:3006
+#   /api/v1/notifications -> notification-service:3007
+#   /api/v1/reports       -> reporting-service:3008
+#   /                     -> web:3000 (Next.js)
+#
+# NOTE: nginx resolves upstream hostnames ONCE at startup. The gateway is
+# deployed at sync-wave 1 (after all Services exist at wave 0) so DNS always
+# resolves. If you ever delete/recreate a backend Service, restart the gateway:
+#   kubectl -n medistock rollout restart deploy/gateway
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: gateway-config
+  namespace: medistock
+  labels:
+    app.kubernetes.io/name: gateway
+    app.kubernetes.io/component: gateway
+    app.kubernetes.io/part-of: medistock
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+data:
+  nginx.conf: |
+    worker_processes auto;
+
+    events {
+      worker_connections 2048;
+    }
+
+    http {
+      include       /etc/nginx/mime.types;
+      default_type  application/octet-stream;
+      sendfile      on;
+      keepalive_timeout 65;
+      client_max_body_size 10m;
+
+      # WebSocket / SSE upgrade handling
+      map $http_upgrade $connection_upgrade {
+        default upgrade;
+        ''      close;
+      }
+
+      add_header X-Content-Type-Options "nosniff" always;
+      add_header X-Frame-Options "SAMEORIGIN" always;
+      add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+
+      # Basic brute-force protection on the auth surface
+      limit_req_zone $binary_remote_addr zone=auth_limit:10m rate=15r/m;
+
+      server {
+        listen 80;
+        server_name _;
+
+        location = /health {
+          access_log off;
+          default_type application/json;
+          return 200 '{"status":"ok","gateway":"nginx-prod"}';
+        }
+
+        location /api/v1/auth {
+          limit_req zone=auth_limit burst=20 nodelay;
+          proxy_pass http://identity-service:3001;
+          proxy_set_header Host $host;
+          proxy_set_header X-Real-IP $remote_addr;
+          proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+          proxy_set_header X-Forwarded-Proto $scheme;
+        }
+
+        location /api/v1/tenants {
+          proxy_pass http://tenant-service:3002;
+          proxy_set_header Host $host;
+          proxy_set_header X-Real-IP $remote_addr;
+          proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+          proxy_set_header X-Forwarded-Proto $scheme;
+        }
+
+        location /api/v1/catalog {
+          proxy_pass http://catalog-service:3003;
+          proxy_set_header Host $host;
+          proxy_set_header X-Real-IP $remote_addr;
+          proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+          proxy_set_header X-Forwarded-Proto $scheme;
+        }
+
+        location /api/v1/inventory {
+          proxy_pass http://inventory-service:3004;
+          proxy_set_header Host $host;
+          proxy_set_header X-Real-IP $remote_addr;
+          proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+          proxy_set_header X-Forwarded-Proto $scheme;
+        }
+
+        location /api/v1/procurement {
+          proxy_pass http://procurement-service:3005;
+          proxy_set_header Host $host;
+          proxy_set_header X-Real-IP $remote_addr;
+          proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+          proxy_set_header X-Forwarded-Proto $scheme;
+        }
+
+        location /api/v1/sales {
+          proxy_pass http://sales-service:3006;
+          proxy_set_header Host $host;
+          proxy_set_header X-Real-IP $remote_addr;
+          proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+          proxy_set_header X-Forwarded-Proto $scheme;
+        }
+
+        location /api/v1/notifications {
+          proxy_pass http://notification-service:3007;
+          proxy_set_header Host $host;
+          proxy_set_header X-Real-IP $remote_addr;
+          proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+          proxy_set_header X-Forwarded-Proto $scheme;
+        }
+
+        location /api/v1/reports {
+          proxy_pass http://reporting-service:3008;
+          proxy_set_header Host $host;
+          proxy_set_header X-Real-IP $remote_addr;
+          proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+          proxy_set_header X-Forwarded-Proto $scheme;
+        }
+
+        location / {
+          proxy_pass http://web:3000;
+          proxy_http_version 1.1;
+          proxy_set_header Upgrade $http_upgrade;
+          proxy_set_header Connection $connection_upgrade;
+          proxy_set_header Host $host;
+          proxy_set_header X-Real-IP $remote_addr;
+          proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+          proxy_set_header X-Forwarded-Proto $scheme;
+        }
+      }
+    }

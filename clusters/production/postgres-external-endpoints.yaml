@@ -1,0 +1,26 @@
+# -----------------------------------------------------------------------------
+# External PostgreSQL — manual Endpoints
+# -----------------------------------------------------------------------------
+# Pairs with the selector-less Service "postgres-external" above. This is the
+# ONLY place where the PostgreSQL host IP appears in the GitOps repo.
+#
+# Change `ip:` here if the database host ever moves — every service follows
+# automatically via the postgres-external DNS name.
+apiVersion: v1
+kind: Endpoints
+metadata:
+  name: postgres-external
+  namespace: medistock
+  labels:
+    app.kubernetes.io/name: postgres-external
+    app.kubernetes.io/component: database
+    app.kubernetes.io/part-of: medistock
+  annotations:
+    argocd.argoproj.io/sync-wave: "-3"
+subsets:
+  - addresses:
+      - ip: 172.31.38.210 # rancher-lb — native PostgreSQL 16
+    ports:
+      - name: postgres
+        port: 5432
+        protocol: TCP

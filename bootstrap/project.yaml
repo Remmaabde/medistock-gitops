@@ -13,10 +13,12 @@ spec:
     - server: https://kubernetes.default.svc
       namespace: medistock
 
- clusterResourceWhitelist:
-  - group: ""
-    kind: Namespace
+  # Cluster-scoped resources: only Namespace is allowed to be created.
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace
 
-namespaceResourceWhitelist:
-  - group: "*"
-    kind: "*"
+  # Everything else must be namespaced, inside "medistock".
+  namespaceResourceWhitelist:
+    - group: "*"
+      kind: "*"

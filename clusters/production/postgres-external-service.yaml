@@ -1,0 +1,36 @@
+# -----------------------------------------------------------------------------
+# External PostgreSQL — Service (no selector)
+# -----------------------------------------------------------------------------
+# PostgreSQL 16 runs natively on the host "rancher-lb" (172.31.38.210:5432),
+# outside the cluster. A selector-less ClusterIP Service gives every pod one
+# stable in-cluster DNS name for it:
+#
+#   postgres-external.medistock.svc.cluster.local:5432
+#
+# Because there is no selector, Kubernetes does NOT create Endpoints
+# automatically — the companion postgres-external-endpoints.yaml points this
+# Service at the real host IP. All 8 services use this name in DATABASE_URL,
+# so if PostgreSQL ever moves, you change ONE Endpoints file and nothing else.
+#
+# NOTE (Kubernetes >= 1.33): the Endpoints API is soft-deprecated in favour of
+# EndpointSlice, but manual Endpoints objects remain fully supported for
+# selector-less Services. No action needed today.
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres-external
+  namespace: medistock
+  labels:
+    app.kubernetes.io/name: postgres-external
+    app.kubernetes.io/component: database
+    app.kubernetes.io/part-of: medistock
+  annotations:
+    argocd.argoproj.io/sync-wave: "-3"
+spec:
+  type: ClusterIP
+  # No selector on purpose — the backend lives outside Kubernetes.
+  ports:
+    - name: postgres
+      protocol: TCP
+      port: 5432
+      targetPort: 5432
