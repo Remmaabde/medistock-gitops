@@ -4,12 +4,20 @@
 # The root Argo CD Application watches THIS directory and auto-syncs it with
 # prune + selfHeal. Everything listed below is fully GitOps-managed.
 #
-# Migrations (./migrations) are INTENTIONALLY not listed — they run on demand
-# only. See migrations/ and the README.
+# Topology: web (LoadBalancer) fronts everything; the 8 backends are ClusterIP
+# and are reached through the web app's runtime rewrites (web-routing-config).
+# No nginx, no Ingress.
+#
+# NOT listed here (on purpose):
+#   - migrations/                  -> run on demand, never auto-synced
+#   - postgres-external-endpoints.yaml -> Argo's settings exclude kind
+#     Endpoints (ExcludedResourceWarning / OutOfSync), so it is applied once
+#     out-of-band: deploy.sh runs `kubectl apply -f` on it. To make Argo own
+#     it instead, remove the Endpoints entry from resource.exclusions in the
+#     argocd-cm ConfigMap and add the file back here.
 #
 # IMAGE PINNING: change `newTag` below to deploy a specific build, e.g.
 #   newTag: sha-1a2b3c4d5e6f...   (what CI pushes on every main merge)
-# The `images:` transformer rewrites every Deployment that references the image.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
@@ -18,17 +26,17 @@ namespace: medistock
 resources:
   # --- cluster plumbing ---
   - namespace.yaml
-  # --- external PostgreSQL (Service + manual Endpoints) ---
+  # --- external PostgreSQL (selector-less Service; Endpoints applied via deploy.sh) ---
   - postgres-external-service.yaml
-  - postgres-external-endpoints.yaml
   # --- shared configuration ---
   - app-config.yaml
+  - web-routing-config.yaml
   # --- Argo-managed Secrets (edit values in secrets.yaml) ---
   - secrets.yaml
   # --- supporting infrastructure ---
   - rabbitmq.yaml
   - valkey.yaml
-  # --- backend microservices (Deployment + Service each) ---
+  # --- backend microservices (Deployment + ClusterIP Service each) ---
   - services/identity-service.yaml
   - services/tenant-service.yaml
   - services/catalog-service.yaml
@@ -37,11 +45,8 @@ resources:
   - services/sales-service.yaml
   - services/notification-service.yaml
   - services/reporting-service.yaml
-  # --- frontend + gateway + ingress ---
+  # --- frontend (LoadBalancer) ---
   - web.yaml
-  - gateway-config.yaml
-  - gateway.yaml
-  - ingress.yaml
 
 # Pin every image/tag in one place. CI pushes :sha-<commit> and :latest.
 images:
